@@ -25,8 +25,6 @@ import de.gematik.liana.kern.terminal.NoCardException;
 import de.gematik.liana.kern.terminal.PinCommand;
 import de.gematik.liana.kern.terminal.PinDialog;
 import de.gematik.liana.kern.terminal.SlotListener;
-import de.gematik.liana.kern.vendor.Deviation;
-import de.gematik.liana.kern.vendor.PeerDeviations;
 import java.io.IOException;
 import java.util.List;
 import java.util.Optional;
@@ -56,35 +54,20 @@ public final class SicctTerminal implements CardTerminal {
   private final java.util.Set<Integer> used = new java.util.concurrent.ConcurrentSkipListSet<>();
   private final Supplier<Optional<SicctConnection>> connection;
   private final java.time.Duration timeout;
-  private final PeerDeviations deviations;
-
-  /**
-   * Status word "Wrong Lc" ([SICCT] §5.20.6); kartos 0.8.0 answers the spec-conformant command this
-   * way.
-   */
-  private static final byte[] WRONG_LENGTH = {0x67, 0x00};
 
   SicctTerminal(String id, Supplier<Optional<CtObject>> ct) {
-    this(
-        id,
-        ct,
-        Optional::empty,
-        java.time.Duration.ofSeconds(10),
-        new PeerDeviations(
-            false, new de.gematik.liana.kern.event.SystemLog(java.time.Clock.systemUTC(), 10)));
+    this(id, ct, Optional::empty, java.time.Duration.ofSeconds(10));
   }
 
   SicctTerminal(
       String id,
       Supplier<Optional<CtObject>> ct,
       Supplier<Optional<SicctConnection>> connection,
-      java.time.Duration timeout,
-      PeerDeviations deviations) {
+      java.time.Duration timeout) {
     this.id = id;
     this.ct = ct;
     this.connection = connection;
     this.timeout = timeout;
-    this.deviations = deviations;
   }
 
   @Override
@@ -266,11 +249,7 @@ public final class SicctTerminal implements CardTerminal {
    * <p>LIANA-109: every card command with a PIN block (VERIFY, ENABLE/DISABLE VERIFICATION
    * REQUIREMENT, RESET RETRY COUNTER P1 '01'). LIANA-127: new PIN with repetition via {@link
    * #modifyVerificationData} (§5.20, TUC_KON_019/021 7b), status words of the card terminal per
-   * §5.20.6 (SICCT Errata 1.0, among others {@code 6402} mismatched repetition). If the card
-   * terminal answers the spec-conformant command with {@code 6700}, this is the known deviation
-   * {@link Deviation#KARTOS_MODIFY_VERIFICATION_DATA}: without {@code liana.strict} LIANA repeats
-   * the command in kartos format ({@link #kartosModify}), with {@code strict} access fails (4044);
-   * both are recorded in the Systemprotokoll ({@link PeerDeviations}).
+   * §5.20.6 (SICCT Errata 1.0, among others {@code 6402} mismatched repetition).
    */
   @Override
   public byte[] pinCommand(int slot, PinCommand command) throws IOException {
@@ -285,31 +264,8 @@ public final class SicctTerminal implements CardTerminal {
       return statusWord(
           slot, "PERFORM VERIFICATION", terminalCommand(performVerification(slot, command)));
     }
-    byte[] sw =
-        statusWord(
-            slot,
-            "MODIFY VERIFICATION DATA",
-            terminalCommand(modifyVerificationData(slot, command)));
-    if (!java.util.Arrays.equals(sw, WRONG_LENGTH)) {
-      return sw;
-    }
-    if (!deviations.tolerate(
-        Deviation.KARTOS_MODIFY_VERIFICATION_DATA,
-        id,
-        java.util.Map.of(
-            "Slot", String.valueOf(slot), "Command", command.toString(), "StatusWord", "6700"))) {
-      throw new IOException(
-          id
-              + "/"
-              + slot
-              + ": MODIFY VERIFICATION DATA 6700 ("
-              + command
-              + "), Abweichung "
-              + Deviation.KARTOS_MODIFY_VERIFICATION_DATA
-              + " nicht toleriert (liana.strict)");
-    }
     return statusWord(
-        slot, "MODIFY VERIFICATION DATA (kartos)", terminalCommand(kartosModify(slot, command)));
+        slot, "MODIFY VERIFICATION DATA", terminalCommand(modifyVerificationData(slot, command)));
   }
 
   /** The last two bytes of the response, {@link IOException} without status word. */
@@ -360,28 +316,6 @@ public final class SicctTerminal implements CardTerminal {
     System.arraycopy(apdu, 0, cmd, 3, apdu.length);
     data.writeBytes(new Tlv(0x52, cmd).encode());
     return terminalApdu(0x19, slot, data.toByteArray());
-  }
-
-  /**
-   * The command in the format of kartos terminal 0.8.0 ({@link
-   * Deviation#KARTOS_MODIFY_VERIFICATION_DATA}): the displays as with PERFORM VERIFICATION (kartos
-   * looks for {@code SLOT:n} in them), a PinFormat DO {@code 5F2F} (BCD/format 2, block 8 bytes,
-   * length nibble 1, digits from nibble 2, 4–12 digits) and the card command without control byte
-   * and insertion positions in the DO {@code 52}. Change as {@code 80 19}, unblock as {@code 80
-   * 1A}; only the new PIN ({@link PinCommand.Mode#NEW}) is always taken by kartos as two blocks
-   * there, hence as {@code 80 18} with a single entry, without repetition.
-   */
-  static byte[] kartosModify(int slot, PinCommand command) {
-    java.io.ByteArrayOutputStream data = new java.io.ByteArrayOutputStream();
-    for (String text :
-        java.util.List.of(command.prompts().getFirst(), command.success(), command.failure())) {
-      data.writeBytes(new Tlv(0x50, display(text)).encode());
-    }
-    data.writeBytes(new Tlv(0x5F2F, new byte[] {0x02, 0x08, 0x01, 0x02, 0x04, 0x0C}).encode());
-    data.writeBytes(new Tlv(0x52, cardCommand(command)).encode());
-    int ins =
-        command.mode() == PinCommand.Mode.NEW ? 0x18 : command.header()[1] == 0x2C ? 0x1A : 0x19;
-    return terminalApdu(ins, slot, data.toByteArray());
   }
 
   /** Card command with Lc and eight placeholder bytes {@code FF} per PIN block. */

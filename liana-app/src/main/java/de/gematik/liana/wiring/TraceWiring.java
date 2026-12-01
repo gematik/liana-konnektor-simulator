@@ -105,11 +105,14 @@ public class TraceWiring {
     }
   }
 
-  /** The channels, switchable through the Admin API (LIANA-195.05). */
+  /**
+   * The channels, switchable through the Admin API (LIANA-195.05); those switched off in {@code
+   * liana.trace.channels} off from the start (LIANA-225).
+   */
   @Produces
   @Singleton
-  TraceChannels channels(Traffic traffic) {
-    return new TraceChannels(traffic);
+  TraceChannels channels(Traffic traffic, LianaConfig config) {
+    return new TraceChannels(traffic, TraceChannels.off(config));
   }
 
   /** Konnektor interface, HTTP and HTTPS (both serve this router), every path. */

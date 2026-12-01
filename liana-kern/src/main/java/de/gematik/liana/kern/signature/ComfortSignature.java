@@ -28,6 +28,7 @@ import de.gematik.liana.kern.card.CardObject;
 import de.gematik.liana.kern.card.CardSignature;
 import de.gematik.liana.kern.card.CardToCard;
 import de.gematik.liana.kern.card.CardType;
+import de.gematik.liana.kern.card.LogicalChannels;
 import de.gematik.liana.kern.card.PinVerification;
 import de.gematik.liana.kern.card.TrustedChannels;
 import de.gematik.liana.kern.error.ConnectorError;
@@ -67,14 +68,18 @@ import java.util.regex.Pattern;
  * in the trusted channel gSMC-K↔HBA (A_19258, {@link TrustedChannels}, LIANA-112.13); if anything
  * is missing for that, the HBA stays in SE #1 and signs with PWD(81) without secure messaging.
  *
- * <p>Deviations: kartos knows no logical channels, all sessions of an HBA share the basic channel;
- * if another operation selects a different DF, the PIN.QES is gone and the next Komfortsignatur
- * ends with 4271. After the timer expires, LIANA resets the security state only at the session's
- * next SignDocument. There is no maximum number of parallel sessions (4278). A session in Comfort
- * mode keeps the HBA's security state elevated: other UserIds of the same Clientsystem get 4018
- * (TUC_KON_000 R9); for ActivateComfortSignature this means CardNeedsReset (TAB_KON_877 step 2).
- * There, TUC_KON_024 replaces TUC_KON_172 for the HBA (reset PIN.QES, the other sessions in PIN
- * mode), without CARD/RESET event.
+ * <p>TUC_KON_171 opens a logical channel of the HBA for the Komfortsignatur and keeps DF.QES
+ * selected there (A_18597, LIANA-219): PIN.QES, MSE RESTORE, the trusted channels and the
+ * signatures run on it, other operations on the basic channel no longer touch the PIN.QES. One
+ * channel per HBA, shared by its Komfortsignatur sessions; TUC_KON_172 closes it. If the HBA opens
+ * none ({@code 6981}), the sessions use the basic channel, with a warning.
+ *
+ * <p>Deviations: after the timer expires, LIANA resets the security state and closes the channel
+ * only at the session's next SignDocument. There is no maximum number of parallel sessions (4278).
+ * A session in Comfort mode keeps the HBA's security state elevated: other UserIds of the same
+ * Clientsystem get 4018 (TUC_KON_000 R9); for ActivateComfortSignature this means CardNeedsReset
+ * (TAB_KON_877 step 2). There, TUC_KON_024 replaces TUC_KON_172 for the HBA (reset PIN.QES, the
+ * other sessions in PIN mode), without CARD/RESET event.
  */
 public final class ComfortSignature {
 
@@ -135,12 +140,16 @@ public final class ComfortSignature {
   private final CardSignature cardSignature;
   private final ComfortSettings settings;
   private final TrustedChannels channels;
+  private final LogicalChannels logicalChannels;
   private final Clock clock;
 
   private final Map<Key, Session> sessions = new HashMap<>();
 
   /** Signatures since the last PIN.QES per HBA (TUC_KON_173 variant 4b). */
   private final Map<String, Integer> cardCounts = new HashMap<>();
+
+  /** The HBA on its Komfortsignatur channel after TUC_KON_171 (A_18597). */
+  private final Map<String, CardObject> comfortCards = new HashMap<>();
 
   /** HBA in SE #2 after TUC_KON_171, with its CVC for TUC_KON_158 step 1. */
   private final Map<String, CardToCard.Target> secureEnvironments = new HashMap<>();
@@ -157,6 +166,7 @@ public final class ComfortSignature {
       CardSignature cardSignature,
       ComfortSettings settings,
       TrustedChannels channels,
+      LogicalChannels logicalChannels,
       Clock clock) {
     this.access = access;
     this.cards = cards;
@@ -166,6 +176,7 @@ public final class ComfortSignature {
     this.cardSignature = cardSignature;
     this.settings = settings;
     this.channels = channels;
+    this.logicalChannels = logicalChannels;
     this.clock = clock;
     settings.onDisabled(this::deactivateAll);
     access.elevatedSessions(this::otherUser);
@@ -238,16 +249,24 @@ public final class ComfortSignature {
       if (cardNeedsReset) {
         tucKon172(card);
       }
+      // the CVC on the basic channel, before DF.QES
       Optional<CardToCard.Target> se2 = channels.prepare(card);
-      cardSignature.enter(card, CardSignature.Key.QES_E256);
+      CardObject qes = channel(card);
+      if (qes.logicalChannel() == 0) {
+        qes = logicalChannels.open(card).orElse(card);
+      }
+      CardObject comfortCard = qes;
       boolean verified = false;
       try {
+        cardSignature.enter(comfortCard, CardSignature.Key.QES_E256);
         if (se2.isPresent()) {
-          channels.environment(card, 2);
+          channels.environment(comfortCard, 2);
         }
         PinVerification.Result result =
             pins.verifyComfort(
-                context, card, se2.map(target -> channels.remotePin(card, target)).orElse(null));
+                context,
+                comfortCard,
+                se2.map(target -> channels.remotePin(comfortCard, target)).orElse(null));
         switch (result.pinResult()) {
           case OK -> verified = true;
           case REJECTED -> throw ConnectorError.COMFORT_PIN_REJECTED.exception("PIN.QES");
@@ -257,13 +276,14 @@ public final class ComfortSignature {
               throw ConnectorError.ACCESS_CONDITIONS.exception("PIN.QES " + result.pinResult());
         }
         synchronized (this) {
+          comfortCards.put(card.cardHandle(), comfortCard);
           se2.ifPresentOrElse(
               target -> secureEnvironments.put(card.cardHandle(), target),
               () -> secureEnvironments.remove(card.cardHandle()));
         }
       } finally {
         if (!verified) {
-          cardSignature.leave(card);
+          release(card, comfortCard);
           authState.notVerified(context, card.cardHandle(), PIN_QES);
         }
       }
@@ -330,7 +350,7 @@ public final class ComfortSignature {
    * CARDSESSION.AUTHSTATE without PIN.QES, SIGNMODE = PIN, timer stopped.
    */
   private void tucKon172(CardObject card) {
-    cardSignature.leave(card);
+    release(card, channel(card));
     List<Key> keys;
     synchronized (this) {
       keys =
@@ -436,7 +456,7 @@ public final class ComfortSignature {
       session.elevated = !exhausted;
     }
     if (exhausted) {
-      cardSignature.leave(card);
+      cardSignature.leave(channel(card));
     }
   }
 
@@ -450,7 +470,32 @@ public final class ComfortSignature {
   public synchronized void removed(String cardHandle) {
     sessions.keySet().removeIf(key -> key.cardHandle().equals(cardHandle));
     cardCounts.remove(cardHandle);
+    comfortCards.remove(cardHandle);
     secureEnvironments.remove(cardHandle);
+  }
+
+  /**
+   * The HBA {@code card} on its Komfortsignatur channel (A_18597); {@code card} itself on the basic
+   * channel if TUC_KON_171 opened none.
+   */
+  public synchronized CardObject channel(CardObject card) {
+    return comfortCards.getOrDefault(card.cardHandle(), card);
+  }
+
+  /**
+   * Resets the PIN.QES of {@code comfortCard} (TUC_KON_171 error case b, TUC_KON_172 step 5a):
+   * closes its channel, which clears the channel's security states, or on the basic channel leaves
+   * DF.QES.
+   */
+  private void release(CardObject card, CardObject comfortCard) {
+    synchronized (this) {
+      comfortCards.remove(card.cardHandle());
+    }
+    if (comfortCard.logicalChannel() == 0) {
+      cardSignature.leave(comfortCard);
+    } else {
+      logicalChannels.close(comfortCard);
+    }
   }
 
   private Session session(Active active) {

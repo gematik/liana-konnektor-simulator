@@ -66,6 +66,9 @@ public final class CardReader {
 
   private static final Pattern KVNR = Pattern.compile("[A-Z][0-9]{9}");
 
+  /** Institutionskennzeichen in the OU of C.CH.AUT (gemSpec_PKI Tab_PKI_232): nine digits. */
+  private static final Pattern IK = Pattern.compile("[0-9]{9}");
+
   /**
    * MF via the AID: eGK (gemSpec_eGK_ObjSys), SMC-B (Tab_SMC-B_ObjSys_002), HBA (AID in the image
    * hba-valid).
@@ -241,6 +244,7 @@ public final class CardReader {
 
     String name = null;
     String kvnr = null;
+    String ik = null;
     LocalDate expiration = null;
     if (aut != null) {
       // an RDN can be multi-valued (C.HP.AUT: SN + GN + serialNumber + CN)
@@ -251,6 +255,8 @@ public final class CardReader {
             name = value;
           } else if (attribute.getID().equalsIgnoreCase("OU") && KVNR.matcher(value).matches()) {
             kvnr = value;
+          } else if (attribute.getID().equalsIgnoreCase("OU") && IK.matcher(value).matches()) {
+            ik = value;
           }
         }
       }
@@ -263,7 +269,8 @@ public final class CardReader {
             version,
             name,
             egk ? kvnr : null,
-            expiration),
+            expiration,
+            egk ? ik : null),
         null);
   }
 

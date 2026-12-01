@@ -119,6 +119,14 @@ public record PinCommand(
     return new PinCommand(header, mode, prompts, success, failure, mismatch, channel);
   }
 
+  /**
+   * The same command with {@code header}, e.g. on a logical channel ({@link
+   * LogicalChannelTerminal}).
+   */
+  public PinCommand withHeader(byte[] header) {
+    return new PinCommand(header, mode, prompts, success, failure, mismatch, channel);
+  }
+
   /** VERIFY {@code 00 20 00 <pinReference>} with the displays of {@code dialog}. */
   public static PinCommand verify(int pinReference, PinDialog dialog) {
     return one(0x20, 0x00, pinReference, dialog);

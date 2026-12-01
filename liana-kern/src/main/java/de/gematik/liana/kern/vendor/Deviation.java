@@ -29,22 +29,6 @@ package de.gematik.liana.kern.vendor;
 public enum Deviation {
 
   /**
-   * kartos terminal 0.8.0 ({@code crates/kartos-terminal/src/sicct/perform_verification.rs})
-   * expects a PinFormat DO {@code 5F2F} for the PIN change instead of the CMD DO (control byte,
-   * insertion positions) and unblocks via {@code 80 1A}; SICCT 1.2.3 §5.20 only knows {@code 80 19}
-   * with CMD DO. kartos answers the spec-compliant command with {@code 6700}: it reads the control
-   * byte and the 1st insertion position as PinFormat, after which the card APDU is broken. kartos
-   * does not know the new-PIN-only case (null PIN procedure) at all; there it goes as {@code 80
-   * 18}. Evaluated in {@code SicctTerminal.pinCommand} (LIANA-127).
-   */
-  KARTOS_MODIFY_VERIFICATION_DATA(
-      "kartos terminal 0.8.0",
-      "SICCT 1.2.3 §5.20 MODIFY VERIFICATION DATA",
-      "80 19 nach Spec → 6700; erwartet PinFormat-DO 5F2F statt CMD DO, Entsperren als 80 1A, nur neue PIN "
-          + "als 80 18",
-      "Kommando im kartos-Format wiederholen"),
-
-  /**
    * Konnektor-QES (KUC/HSK_1608) enables the Komfortsignatur function via the KMS without switching
    * the Clientsystem interface to TLS with client authentication; TAB_KON_596 allows
    * SAK_COMFORT_SIGNATURE = Enabled only with ANCL_TLS_MANDATORY and ANCL_CAUT_MANDATORY Enabled.

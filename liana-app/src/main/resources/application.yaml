@@ -150,6 +150,17 @@ liana:
     push-timeout: 500ms                  # per push; a slow proxy holds up nothing
     # name: konnektor-a                  # LIANA in the trace as name/IP:Port (LIANA-195.04); default host of tls.url or
                                          # kon-export.url, otherwise konnektor; no IP, not localhost
+    channels:                            # one flag per source, off from the start (LIANA-225); POST /admin/reset returns
+                                         # here, the Admin API still switches at runtime; env LIANA_TRACE_CHANNELS_KT=false
+      konnektor: true                    # SOAP, connector.sds, RISE-KMS /api/*
+      management: true                   # KMS and CATS on the management port
+      kms-port: true                     # KMS compatibility port (liana.kms.port)
+      robot: true                        # robot interface (liana.robot.port)
+      cetp: true                         # events to client systems
+      ufs: true                          # VSDM online check
+      tsl: true                          # online TSL
+      kt: true                           # every card terminal: APDUs (fake), SICCT (eHealth)
+      cats: true                         # every CATS port of its own
     # webui-url: http://localhost:18080/webui   # link on the Control Center page Verkehr, as the browser reaches the
                                                 # proxy; default <push-url>/webui (LIANA-195.03)
 

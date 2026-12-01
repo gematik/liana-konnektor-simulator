@@ -44,8 +44,7 @@ class PeerDeviationsTest {
     PeerDeviations deviations = new PeerDeviations(false, log);
 
     assertTrue(
-        deviations.tolerate(
-            Deviation.KARTOS_MODIFY_VERIFICATION_DATA, "KT-03", Map.of("StatusWord", "6A80")));
+        deviations.tolerate(Deviation.DETACHED_CONTENT_LF, "KT-03", Map.of("StatusWord", "6A80")));
 
     SystemLog.Entry entry = single();
     assertEquals(SystemLog.Type.OP, entry.type());
@@ -54,11 +53,13 @@ class PeerDeviationsTest {
     assertEquals(
         List.of("Deviation", "Peer", "Spec", "Observed", "StatusWord", "Action"),
         List.copyOf(entry.parameters().keySet()));
-    assertEquals("KARTOS_MODIFY_VERIFICATION_DATA", entry.parameters().get("Deviation"));
+    assertEquals("DETACHED_CONTENT_LF", entry.parameters().get("Deviation"));
     assertEquals("KT-03", entry.parameters().get("Peer"));
-    assertEquals("SICCT 1.2.3 §5.20 MODIFY VERIFICATION DATA", entry.parameters().get("Spec"));
+    assertEquals(
+        "RFC 5652 5.4 messageDigest, TUC_KON_161/151 Schritt 2", entry.parameters().get("Spec"));
     assertEquals("6A80", entry.parameters().get("StatusWord"));
-    assertEquals("Kommando im kartos-Format wiederholen", entry.parameters().get("Action"));
+    assertEquals(
+        "CoreValidation mit CRLF-Zeilenenden wiederholen", entry.parameters().get("Action"));
   }
 
   @Test
@@ -66,7 +67,7 @@ class PeerDeviationsTest {
   void strict() {
     PeerDeviations deviations = new PeerDeviations(true, log);
 
-    assertFalse(deviations.tolerate(Deviation.KARTOS_MODIFY_VERIFICATION_DATA, "KT-03", Map.of()));
+    assertFalse(deviations.tolerate(Deviation.DETACHED_CONTENT_LF, "KT-03", Map.of()));
 
     SystemLog.Entry entry = single();
     assertEquals(SystemLog.Severity.ERR, entry.severity());
@@ -80,7 +81,7 @@ class PeerDeviationsTest {
     PeerDeviations deviations = new PeerDeviations(false, log);
     deviations.setStrict(true);
     assertTrue(deviations.strict());
-    assertFalse(deviations.tolerate(Deviation.KARTOS_MODIFY_VERIFICATION_DATA, "KT-03", Map.of()));
+    assertFalse(deviations.tolerate(Deviation.DETACHED_CONTENT_LF, "KT-03", Map.of()));
     deviations.reset();
     assertFalse(deviations.strict());
     assertFalse(deviations.boot());

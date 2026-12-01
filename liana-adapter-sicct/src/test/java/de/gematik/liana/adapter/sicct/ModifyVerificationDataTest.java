@@ -155,31 +155,4 @@ class ModifyVerificationDataTest {
     List<Tlv> amts = data(SicctTerminal.modifyVerificationData(1, newPin("002C020D")));
     assertEquals("020006" + "002C020D08" + "FF".repeat(8), HEX.formatHex(amts.getLast().value()));
   }
-
-  @Test
-  @DisplayName(
-      "LIANA-126/127 Deviation KARTOS_MODIFY_VERIFICATION_DATA: kartos-Format – Ändern 80 19, Entsperren 80 1A, "
-          + "nur neue PIN 80 18; PinFormat-DO 5F2F (BCD/Format 2, 8 Byte, Länge Nibble 1, Ziffern ab Nibble 2, 4–12) "
-          + "und das Kartenkommando ohne Steuerbyte im DO 52; Anzeigen mit SLOT:n")
-  void kartos() throws Exception {
-    byte[] change =
-        SicctTerminal.kartosModify(2, oldNew("00240001", PinCommand.CHANGED, PinDialog.WRONG));
-    assertEquals("801902D0", HEX.formatHex(change, 0, 4));
-    List<Tlv> dos = data(change);
-    assertEquals(List.of(0x50, 0x50, 0x50, 0x5F2F, 0x52), dos.stream().map(Tlv::tag).toList());
-    assertEquals("02080102040C", HEX.formatHex(dos.get(3).value()));
-    assertEquals("0024000110" + "FF".repeat(16), HEX.formatHex(dos.getLast().value()));
-    assertEquals(OLD, texts(dos).getFirst());
-
-    byte[] unblock =
-        SicctTerminal.kartosModify(
-            2, oldNew("002C0001", PinCommand.UNBLOCKED, PinCommand.WRONG_PUK));
-    assertEquals("801A02D0", HEX.formatHex(unblock, 0, 4));
-    assertEquals("002C000110" + "FF".repeat(16), HEX.formatHex(data(unblock).getLast().value()));
-
-    byte[] leer = SicctTerminal.kartosModify(2, newPin("00240101"));
-    assertEquals("801802D0", HEX.formatHex(leer, 0, 4));
-    assertEquals("0024010108" + "FF".repeat(8), HEX.formatHex(data(leer).getLast().value()));
-    assertEquals(NEW, texts(data(leer)).getFirst());
-  }
 }

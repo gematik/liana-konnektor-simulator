@@ -37,6 +37,7 @@ import de.gematik.liana.kern.card.CardList;
 import de.gematik.liana.kern.card.CardLocks;
 import de.gematik.liana.kern.card.CardSignature;
 import de.gematik.liana.kern.card.CardToCard;
+import de.gematik.liana.kern.card.LogicalChannels;
 import de.gematik.liana.kern.card.PinVerification;
 import de.gematik.liana.kern.card.TrustedChannels;
 import de.gematik.liana.kern.management.ClientSystemBinding;
@@ -163,6 +164,7 @@ public class SignatureWiring {
             new CardSignature(registry),
             settings,
             channels,
+            new LogicalChannels(registry),
             clock);
     cards.addListener(
         event -> {

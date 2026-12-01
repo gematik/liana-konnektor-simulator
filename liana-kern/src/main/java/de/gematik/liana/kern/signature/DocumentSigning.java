@@ -298,7 +298,8 @@ public final class DocumentSigning {
    * refuses the signature) end the mode with 4271 (TUC_KON_172). If TUC_KON_171 brought the HBA
    * into SE #2, step 1 of TUC_KON_158 establishes the trusted channel gSMC-K↔HBA per job (A_19258,
    * LIANA-112.13), otherwise SE #1 without secure messaging. StopSignature discards all signatures
-   * of the job (TAB_KON_192, one Teilstapel).
+   * of the job (TAB_KON_192, one Teilstapel). All card commands of the signature go to the HBA's
+   * Komfortsignatur channel ({@link ComfortSignature#channel}, LIANA-219).
    */
   private List<SignResult> tucKon170(
       Call call, CardObject card, Job job, ComfortSignature.Active active) {
@@ -308,14 +309,16 @@ public final class DocumentSigning {
     comfort.start(active, card);
     QesKey qes = qesKey(card, plans);
     byte[] certificate = qes.certificate();
+    // the HBA's Komfortsignatur channel, where TUC_KON_171 verified the PIN.QES (A_18597)
+    CardObject comfortCard = comfort.channel(card);
     QesSession session =
-        new QesSession(card, qes.key(), comfort.secureEnvironment(card).orElse(null));
+        new QesSession(comfortCard, qes.key(), comfort.secureEnvironment(card).orElse(null));
     List<byte[]> signatures = new ArrayList<>();
     // step 6: TUC_KON_023 with doLock=true
     CardLocks.Lock lock = locks.lock(card.cardHandle());
     try {
       // step 8 in DF.QES; selecting the same DF again leaves the PIN.QES in place
-      cardSignature.enter(card, qes.key());
+      cardSignature.enter(comfortCard, qes.key());
       for (Plan plan : plans) {
         if (job.stopped().get()) {
           return results(

@@ -65,7 +65,6 @@ import de.gematik.liana.kern.terminal.CardTerminal;
 import de.gematik.liana.kern.terminal.TerminalRegistry;
 import de.gematik.liana.kern.terminal.TimeLimitedTerminal;
 import de.gematik.liana.kern.trace.Traffic;
-import de.gematik.liana.kern.vendor.PeerDeviations;
 import de.gematik.liana.robot.KartosRobots;
 import de.gematik.liana.sm.ImageGsmcK;
 import de.gematik.liana.sm.ImageObjects;
@@ -322,7 +321,6 @@ public class TerminalWiring {
       TrustSpace trustSpace,
       Clock clock,
       SystemLog systemLog,
-      PeerDeviations deviations,
       TraceChannels channels)
       throws GeneralSecurityException, IOException {
     LianaConfig.Ctm ctm = config.ctm();
@@ -377,8 +375,7 @@ public class TerminalWiring {
                 ctm.keepAliveTryCount(),
                 ctm.serviceDiscoveryCycle()),
             systemLog,
-            SmktCertificateCheck::verifyPlainEcdsa,
-            deviations);
+            SmktCertificateCheck::verifyPlainEcdsa);
     discovery =
         new DiscoveryChannel(
             new InetSocketAddress(ctm.serviceAnnouncementPort()), terminals::announced);

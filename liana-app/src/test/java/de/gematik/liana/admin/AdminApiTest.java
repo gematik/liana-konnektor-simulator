@@ -448,14 +448,14 @@ class AdminApiTest {
       "LIANA-126: tolerierte Abweichung der Gegenstelle steht in GET /admin/log als LIANA/DEVIATION (Op, Warning), mit strict als Error")
   void deviationInLog() {
     admin().post("/admin/reset").then().statusCode(200);
-    deviations.tolerate(Deviation.KARTOS_MODIFY_VERIFICATION_DATA, "KT-03", java.util.Map.of());
+    deviations.tolerate(Deviation.DETACHED_CONTENT_LF, "KT-03", java.util.Map.of());
     admin()
         .contentType("application/json")
         .body("{\"strict\":true}")
         .put("/admin/vendor")
         .then()
         .statusCode(200);
-    deviations.tolerate(Deviation.KARTOS_MODIFY_VERIFICATION_DATA, "KT-03", java.util.Map.of());
+    deviations.tolerate(Deviation.DETACHED_CONTENT_LF, "KT-03", java.util.Map.of());
     admin()
         .get("/admin/log")
         .then()
@@ -467,7 +467,7 @@ class AdminApiTest {
         .body("find { it.topic == 'LIANA/DEVIATION' }.parameters.Peer", equalTo("KT-03"))
         .body(
             "find { it.topic == 'LIANA/DEVIATION' }.parameters.Spec",
-            equalTo("SICCT 1.2.3 §5.20 MODIFY VERIFICATION DATA"));
+            equalTo("RFC 5652 5.4 messageDigest, TUC_KON_161/151 Schritt 2"));
     admin().post("/admin/reset").then().statusCode(200);
   }
 

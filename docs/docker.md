@@ -22,13 +22,13 @@ to run the image.
 |---|---|
 | Image | [`gematik1/liana`](https://hub.docker.com/r/gematik1/liana) on Docker Hub |
 | Tags | the LIANA version (e.g. `0.7.17`, see [ReleaseNotes.md](../ReleaseNotes.md)) and `latest` |
-| Platform | `linux/amd64`, any CPU with x86-64-v2 (Intel and AMD since about 2009), also under emulation |
+| Platforms | `linux/amd64` (any CPU with x86-64-v2, Intel and AMD since about 2009, also under emulation) and `linux/arm64` (e.g. Apple Silicon), both native |
 | User | 1001, working directory `/work` |
 | Health check | built in (`GET /admin/ready` on the management port) |
 
-On Apple Silicon add `--platform linux/amd64`; Docker runs the image under emulation (Rosetta or QEMU), start-up
-then takes a few seconds longer. The native binary needs no AVX; the floor x86-64-v2 comes from the glibc of the base
-image. Pin a version tag in test setups so that a new release does not change your tests unnoticed.
+Docker picks the platform of the host, on Apple Silicon `linux/arm64` without emulation. The amd64 binary needs no
+AVX; the floor x86-64-v2 comes from the glibc of the base image. Releases up to 0.7.42 exist for `linux/amd64` only;
+on Apple Silicon they need `--platform linux/amd64` and run under emulation. Pin a version tag in test setups so that a new release does not change your tests unnoticed.
 
 ## Quick start
 
@@ -272,7 +272,7 @@ open with the password stops LIANA at start-up.
 services:
   liana:
     image: gematik1/liana:0.7.17
-    platform: linux/amd64
+    platform: linux/amd64        # only for releases up to 0.7.42 on Apple Silicon
     ports:
       - "8080:8080"
       - "8443:8443"

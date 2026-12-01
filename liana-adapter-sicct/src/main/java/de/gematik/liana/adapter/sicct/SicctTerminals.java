@@ -23,7 +23,6 @@ import de.gematik.liana.kern.error.ConnectorError;
 import de.gematik.liana.kern.error.ConnectorException;
 import de.gematik.liana.kern.event.SystemLog;
 import de.gematik.liana.kern.trace.Traffic;
-import de.gematik.liana.kern.vendor.PeerDeviations;
 import java.io.IOException;
 import java.net.InetAddress;
 import java.net.Socket;
@@ -223,20 +222,6 @@ public final class SicctTerminals {
       Settings settings,
       SystemLog log,
       SignatureCheck signatures) {
-    this(configured, connector, settings, log, signatures, new PeerDeviations(false, log));
-  }
-
-  /**
-   * {@code deviations}: terminals' deviations from SICCT (LIANA-126), e.g. MODIFY VERIFICATION DATA
-   * with kartos.
-   */
-  public SicctTerminals(
-      List<Spec> configured,
-      KtConnector connector,
-      Settings settings,
-      SystemLog log,
-      SignatureCheck signatures,
-      PeerDeviations deviations) {
     this.configured = List.copyOf(configured);
     this.connector = connector;
     this.settings = settings;
@@ -249,8 +234,7 @@ public final class SicctTerminals {
               spec.ctId(),
               () -> ct(spec.ctId()),
               () -> working(spec.ctId()),
-              settings.commandTimeout(),
-              deviations));
+              settings.commandTimeout()));
     }
     long tick = Math.max(100, settings.keepAliveInterval().toMillis() / 4);
     heartbeat.scheduleWithFixedDelay(

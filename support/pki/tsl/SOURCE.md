@@ -2,11 +2,11 @@
 
 | Datei | Inhalt |
 |---|---|
-| `ECC-RSA_TSL-ref.xml` | gematik-TSL der Referenzumgebung (RU), TSLSequenceNumber 10717, SHA-256 `f8a9f7e4…0b88189` |
+| `ECC-RSA_TSL-ref.xml` | gematik-TSL der Referenzumgebung (RU), TSLSequenceNumber 10721, SHA-256 `1643e9e2…4cfe5261` |
 | `BNetzA-VL.xml` | Pseudo-BNetzA-VL der gematik (ETSI TS 119 612), TSLSequenceNumber 60, SHA-256 `af597543…cc265474` |
 
-- Heruntergeladen 2026-11-05 von `https://download-ref.tsl.ti-dienste.de/ECC/ECC-RSA_TSL-ref.xml`
-  (ListIssueDateTime 2026-10-28, NextUpdate 2026-11-27).
+- Heruntergeladen 2026-11-30 von `https://download-ref.tsl.ti-dienste.de/ECC/ECC-RSA_TSL-ref.xml`
+  (ListIssueDateTime 2026-11-28, NextUpdate 2026-12-28).
 - Enthält unter anderem GEM.KOMP-CA55 TEST-ONLY (Signer des PoPP-Service der TU, Trace `popp-kon-tu`) und
   GEM.KOMP-CA61 TEST-ONLY (Signer des PoPP-Service im Testhub und in der Konnektor-Testsuite).
 - LIANA nimmt daraus die CA-Zertifikate (TSPService `CA/PKC`). Die XML-Signatur, ServiceStatus und NextUpdate prüft
