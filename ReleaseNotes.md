@@ -2,6 +2,56 @@
 
 # Release Notes liana-konnektor-simulator
 
+## Release 0.7.44 (2026-11-30)
+
+### added
+
+- `liana.trace.channels`: one flag per source of the traffic push (`konnektor`, `management`, `kms-port`, `robot`, `cetp`, `ufs`, `tsl`, `kt` for every card terminal, `cats` for every CATS port), all on by default, e.g. `LIANA_TRACE_CHANNELS_KT=false` keeps the card APDUs out of the Tiger log from the start; `POST /admin/reset` returns to this state, the Admin API still switches at runtime
+
+## Release 0.7.43 (2026-11-30)
+
+### added
+
+- Docker image `gematik1/liana` for `linux/arm64` next to `linux/amd64` (one manifest index, both native images): Apple Silicon and other arm64 hosts run it without `--platform` and without emulation
+- `Dockerfile.native-micro` builds several platforms with `docker buildx build --build-arg BINARY=sources` from the Quarkus native sources (`-Dquarkus.native.sources-only=true`), compiled in the Mandrel builder of each target platform; stage `smoke` starts the binary of every platform once during the build
+
+### changed
+
+- CI and release pipelines use the gematik Jenkins shared library 2
+
+## Release 0.7.42 (2026-11-30)
+
+### added
+
+- Control Center page Kartenterminals and `GET /admin/cards`: the IK (Institutionskennzeichen) of the insurer for an eGK, read from the C.CH.AUT certificate next to the KVNR
+
+## Release 0.7.41 (2026-11-30)
+
+### added
+
+- Komfortsignatur on a logical channel of the HBA of its own (MANAGE CHANNEL): PIN.QES, MSE RESTORE, the trusted channels and the signatures run there, so other operations on the HBA (another DF on the basic channel) no longer end the session with 4271; DeactivateComfortSignature closes the channel; an HBA without a free channel (6981) stays on the basic channel with a warning in the log
+
+### changed
+
+- kartos 0.9.2 from `main` after the tag (`a5d4a92`) for all four platforms: logical channels, SICCT MODIFY VERIFICATION DATA per spec including the null-PIN procedure and 6402, deterministic auto PINs (transport PIN 54321, otherwise 123456, new PIN 123456)
+- Checked-in RU TSL updated to sequence 10721 (NextUpdate 2026-12-28)
+
+### removed
+
+- Deviation `KARTOS_MODIFY_VERIFICATION_DATA`: ChangePin and UnblockPin over SICCT send MODIFY VERIFICATION DATA per spec only, no repetition in the kartos format
+
+## Release 0.7.40 (2026-11-17)
+
+### removed
+
+- Publication: the experimental linux/arm64 build under emulation; the build agents cannot emulate arm64, the image on DockerHub stays linux/amd64
+
+## Release 0.7.39 (2026-11-16)
+
+### fixed
+
+- Publication: the release tag on GitHub is set as annotated tag with a message; a plain tag stopped the publication on the build agent
+
 ## Release 0.7.38 (2026-11-16)
 
 ### added

@@ -250,7 +250,8 @@ public class AdminApi {
   /**
    * Entry in CM_CARD_LIST (TUC_KON_001, TAB_KON_531): CARD.CARDHANDLE, CARD.CTID, CARD.SLOTNO,
    * CARD.INSERTTIME (ISO-8601), CARD.TYPE, CARD.ICCSN, CARD.CARDHOLDERNAME, CARD.KVNR (eGK only),
-   * CARD.CARDVERSION (parts read), CARD.CERTEXPIRATIONDATE; {@code locked}: reserved by a card
+   * CARD.CARDVERSION (parts read), CARD.CERTEXPIRATIONDATE; {@code ik}: Institutionskennzeichen
+   * from C.CH.AUT (eGK only, not in TAB_KON_531, LIANA-222); {@code locked}: reserved by a card
    * session (A_25895). Unreadable values are missing.
    */
   @RegisterForReflection
@@ -264,6 +265,7 @@ public class AdminApi {
       String iccsn,
       String cardHolderName,
       String kvnr,
+      String ik,
       Map<String, String> cardVersion,
       String certExpirationDate,
       String unknownReason,
@@ -824,6 +826,7 @@ public class AdminApi {
         data.iccsn(),
         data.cardHolderName(),
         data.kvnr(),
+        data.ik(),
         versions(data.version()),
         data.certExpirationDate() == null ? null : data.certExpirationDate().toString(),
         card.unknownReason(),

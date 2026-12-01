@@ -22,6 +22,7 @@ package de.gematik.liana.kern.card;
 import de.gematik.liana.kern.access.Context;
 import de.gematik.liana.kern.error.ConnectorError;
 import de.gematik.liana.kern.terminal.CardTerminal;
+import de.gematik.liana.kern.terminal.LogicalChannelTerminal;
 import de.gematik.liana.kern.terminal.PinCommand;
 import de.gematik.liana.kern.terminal.PinDialog;
 import de.gematik.liana.kern.terminal.SecureChannel;
@@ -652,6 +653,7 @@ public final class PinVerification {
   private CardTerminal terminal(CardObject card) {
     return terminals
         .terminal(card.ctId())
+        .map(terminal -> LogicalChannelTerminal.on(terminal, card.logicalChannel()))
         .orElseThrow(() -> ConnectorError.CT_ACCESS.exception(card.ctId()));
   }
 

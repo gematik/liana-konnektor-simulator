@@ -24,11 +24,13 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import de.gematik.liana.trace.TraceChannels;
 import java.io.IOException;
 import java.nio.file.Path;
 import java.time.Duration;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
@@ -100,6 +102,32 @@ class LianaConfigTest {
     assertEquals(
         java.util.Optional.of("gsmc-k"), gsmcK.image(), "LIANA-112.13: QES-Stapel im SE #2");
     assertEquals(List.of(), ConfigCheck.errors(config));
+  }
+
+  @Test
+  @DisplayName(
+      "LIANA-225: liana.trace.channels, ein Flag je Quelle, alle an; kt und cats schalten jedes KT, auch per Env")
+  void traceChannels() throws IOException {
+    assertEquals(Set.of(), TraceChannels.off(TestConfig.load(Map.of())));
+    assertEquals(
+        Set.of("kt:KT-01", "kt:KT-02", "cetp"),
+        TraceChannels.off(
+            TestConfig.load(
+                Map.of("LIANA_TRACE_CHANNELS_KT", "false", "LIANA_TRACE_CHANNELS_CETP", "false"),
+                Map.of())));
+    assertEquals(
+        Set.of("konnektor", "management", "kms-port", "robot", "ufs", "tsl"),
+        TraceChannels.off(
+            TestConfig.load(
+                Map.of(
+                    "liana.trace.channels.konnektor", "false",
+                    "liana.trace.channels.management", "false",
+                    "liana.trace.channels.kms-port", "false",
+                    "liana.trace.channels.robot", "false",
+                    "liana.trace.channels.ufs", "false",
+                    "liana.trace.channels.tsl", "false",
+                    "liana.trace.channels.cats", "false"))),
+        "cats ohne CATS-Port: kein Kanal");
   }
 
   @Test

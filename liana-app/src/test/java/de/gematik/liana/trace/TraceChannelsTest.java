@@ -84,6 +84,19 @@ class TraceChannelsTest {
   }
 
   @Test
+  @DisplayName(
+      "LIANA-225: per Konfiguration abgeschaltete Kanäle sind ab dem Start aus, reset stellt diesen Zustand her")
+  void konfiguriert() {
+    var channels = new TraceChannels(recording, Set.of("kt:KT-01", TraceChannels.CETP));
+    assertFalse(channels.on("kt:KT-01"));
+    assertTrue(channels.on(TraceChannels.KONNEKTOR));
+    channels.set("kt:KT-01", true);
+    channels.set(TraceChannels.KONNEKTOR, false);
+    channels.reset();
+    assertEquals(Set.of("kt:KT-01", TraceChannels.CETP), channels.off());
+  }
+
+  @Test
   @DisplayName("Ohne push-url bleibt jeder Kanal Traffic.OFF")
   void ohnePush() {
     var channels = new TraceChannels(Traffic.OFF);

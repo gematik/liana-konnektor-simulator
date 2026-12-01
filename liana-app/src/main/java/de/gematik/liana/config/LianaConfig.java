@@ -504,6 +504,54 @@ public interface LianaConfig {
      * localhost}.
      */
     Optional<String> name();
+
+    /**
+     * Which channels report from the start (LIANA-225); {@code POST /admin/reset} returns to this
+     * state, {@code PUT /admin/trace/channels/{id}} still switches at runtime.
+     */
+    TraceChannelFlags channels();
+  }
+
+  /**
+   * One flag per source of the traffic push (LIANA-225), all on by default; env e.g. {@code
+   * LIANA_TRACE_CHANNELS_KT=false}.
+   */
+  interface TraceChannelFlags {
+    /** Konnektor interface: SOAP, connector.sds, RISE-KMS {@code /api/*}. */
+    @WithDefault("true")
+    boolean konnektor();
+
+    /** Management port: KMS and CATS, not the Admin API. */
+    @WithDefault("true")
+    boolean management();
+
+    /** KMS on its compatibility port ({@code liana.kms.port}). */
+    @WithDefault("true")
+    boolean kmsPort();
+
+    /** Robot interface ({@code liana.robot.port}). */
+    @WithDefault("true")
+    boolean robot();
+
+    /** CETP to the Ereignissenken. */
+    @WithDefault("true")
+    boolean cetp();
+
+    /** VSDM online check: GetUpdateFlags at the UFS. */
+    @WithDefault("true")
+    boolean ufs();
+
+    /** Fetching the online TSL. */
+    @WithDefault("true")
+    boolean tsl();
+
+    /** Every card terminal: APDUs of the fake CTs, SICCT of the eHealth CTs. */
+    @WithDefault("true")
+    boolean kt();
+
+    /** CATS on the own ports of the card terminals ({@code liana.cats.terminals[].port}). */
+    @WithDefault("true")
+    boolean cats();
   }
 
   /** Cards and identities in the structure of the TI (LIANA-98). */

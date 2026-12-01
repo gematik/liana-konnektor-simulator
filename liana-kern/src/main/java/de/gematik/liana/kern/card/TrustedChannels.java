@@ -21,6 +21,7 @@ package de.gematik.liana.kern.card;
 
 import de.gematik.liana.kern.error.ConnectorError;
 import de.gematik.liana.kern.terminal.CardTerminal;
+import de.gematik.liana.kern.terminal.LogicalChannelTerminal;
 import de.gematik.liana.kern.terminal.SecureChannel;
 import de.gematik.liana.kern.terminal.TerminalRegistry;
 import java.io.IOException;
@@ -158,6 +159,7 @@ public final class TrustedChannels {
   private CardTerminal terminal(CardObject card) {
     return terminals
         .terminal(card.ctId())
+        .map(terminal -> LogicalChannelTerminal.on(terminal, card.logicalChannel()))
         .orElseThrow(() -> ConnectorError.CT_ACCESS.exception(card.ctId()));
   }
 

@@ -383,7 +383,7 @@ class KmsServerTest {
     vendor("EHEX");
     String token = login();
     Instant before = Instant.now().minusMillis(1);
-    deviations.tolerate(Deviation.KARTOS_MODIFY_VERIFICATION_DATA, "KT-kms", Map.of());
+    deviations.tolerate(Deviation.DETACHED_CONTENT_LF, "KT-kms", Map.of());
     String text =
         kms()
             .header("Authorization", token)
@@ -403,7 +403,7 @@ class KmsServerTest {
             .getFirst()
             .contains(
                 ";type=op;severity=warning;topic=LIANA/DEVIATION;"
-                    + "Deviation=KARTOS_MODIFY_VERIFICATION_DATA;Peer=KT-kms;"),
+                    + "Deviation=DETACHED_CONTENT_LF;Peer=KT-kms;"),
         lines.getFirst());
   }
 

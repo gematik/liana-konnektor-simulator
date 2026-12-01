@@ -26,6 +26,12 @@ import java.time.Instant;
  * the card data read on insertion (step 2c). For CardType UNKNOWN, {@code unknownReason} says why
  * the card was not readable or not recognized (LIANA-121), otherwise {@code null}; not an attribute
  * of the spec, only for log and Admin API.
+ *
+ * <p>{@code logicalChannel} addresses the card's commands, not an attribute of the spec either: 0
+ * is the basic channel, as in CM_CARD_LIST; {@link #onChannel} gives the same card on another
+ * logical channel, e.g. the Komfortsignatur channel of an HBA (A_18597, LIANA-219). {@link
+ * CardSignature}, {@link TrustedChannels} and {@link PinVerification} honour it via {@link
+ * de.gematik.liana.kern.terminal.LogicalChannelTerminal}.
  */
 public record CardObject(
     String cardHandle,
@@ -33,9 +39,25 @@ public record CardObject(
     int slotNo,
     Instant insertTime,
     CardData data,
-    String unknownReason) {
+    String unknownReason,
+    int logicalChannel) {
 
   public CardObject(String cardHandle, String ctId, int slotNo, Instant insertTime, CardData data) {
     this(cardHandle, ctId, slotNo, insertTime, data, null);
+  }
+
+  public CardObject(
+      String cardHandle,
+      String ctId,
+      int slotNo,
+      Instant insertTime,
+      CardData data,
+      String unknownReason) {
+    this(cardHandle, ctId, slotNo, insertTime, data, unknownReason, 0);
+  }
+
+  /** This card on logical channel {@code channel} (0 = basic channel). */
+  public CardObject onChannel(int channel) {
+    return new CardObject(cardHandle, ctId, slotNo, insertTime, data, unknownReason, channel);
   }
 }

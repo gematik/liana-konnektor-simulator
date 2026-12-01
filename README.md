@@ -66,7 +66,7 @@ docker run --rm --name liana -p 8080:8080 -p 8443:8443 -p 9090:9090 gematik1/lia
 curl -s localhost:9090/admin/ready   # {"ready":true}
 ```
 
-The image is built for `linux/amd64`; on Apple Silicon add `--platform linux/amd64`. Configuration (YAML file or
+The image is built for `linux/amd64` and `linux/arm64` (Apple Silicon). Configuration (YAML file or
 environment variables), your own card images, TLS with client certificates and a Docker Compose example are
 described in [docs/docker.md](./docs/docker.md).
 

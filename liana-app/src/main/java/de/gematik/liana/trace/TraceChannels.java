@@ -19,7 +19,10 @@
  */
 package de.gematik.liana.trace;
 
+import de.gematik.liana.config.LianaConfig;
+import de.gematik.liana.crypto.OnlineTsl;
 import de.gematik.liana.kern.trace.Traffic;
+import java.util.List;
 import java.util.Set;
 import java.util.TreeSet;
 import java.util.concurrent.ConcurrentHashMap;
@@ -27,8 +30,9 @@ import java.util.concurrent.ConcurrentHashMap;
 /**
  * The channels of the traffic push, each switchable at runtime (LIANA-195.05): every channel
  * reports through {@link #traffic(String)}, which asks per message whether the channel is on. At
- * startup every channel is on; switching is volatile like every change through the Admin API,
- * {@code POST /admin/reset} switches all on again.
+ * startup the channels switched off in {@code liana.trace.channels} are off, all others on
+ * (LIANA-225); switching is volatile like every change through the Admin API, {@code POST
+ * /admin/reset} returns to the configured state.
  */
 public final class TraceChannels {
 
@@ -53,21 +57,90 @@ public final class TraceChannels {
   /** Fetching the online TSL. */
   public static final String TSL = "tsl";
 
+  private static final String TERMINAL = "kt:";
+  private static final String CATS = "cats:";
+
   private final Traffic traffic;
+  private final Set<String> configured;
   private final Set<String> off = ConcurrentHashMap.newKeySet();
 
   public TraceChannels(Traffic traffic) {
+    this(traffic, Set.of());
+  }
+
+  /** {@code configured}: channel ids switched off at startup and after a reset. */
+  public TraceChannels(Traffic traffic, Set<String> configured) {
     this.traffic = traffic;
+    this.configured = Set.copyOf(configured);
+    off.addAll(this.configured);
   }
 
   /** CATS on its own port for card terminal {@code ct}. */
   public static String cats(String ct) {
-    return "cats:" + ct;
+    return CATS + ct;
   }
 
   /** APDUs of a fake CT, SICCT of an eHealth CT. */
   public static String terminal(String ct) {
-    return "kt:" + ct;
+    return TERMINAL + ct;
+  }
+
+  /**
+   * The switchable channels of a start with {@code config}, as {@code GET /admin/trace} lists them:
+   * Konnektor, management and CETP always, the others only where their route exists.
+   */
+  public static Set<String> ids(LianaConfig config) {
+    Set<String> ids = new TreeSet<>(List.of(KONNEKTOR, MANAGEMENT, CETP));
+    config.kms().port().ifPresent(port -> ids.add(KMS_PORT));
+    config.cats().terminals().orElse(List.of()).stream()
+        .filter(cats -> cats.port().isPresent())
+        .forEach(cats -> ids.add(cats(cats.terminal())));
+    config.robot().port().ifPresent(port -> ids.add(ROBOT));
+    if (config.vsdm().online().sources().orElse(List.of()).contains("ufs")
+        && !config.vsdm().online().ufs().endpoints().orElse(List.of()).isEmpty()) {
+      ids.add(UFS);
+    }
+    if (config.pki().tslOnline().mode() != OnlineTsl.Mode.OFF) {
+      ids.add(TSL);
+    }
+    config.infrastructure().terminals().keySet().forEach(ct -> ids.add(terminal(ct)));
+    return ids;
+  }
+
+  /**
+   * The channels switched off by {@code liana.trace.channels} (LIANA-225): a fixed source by its
+   * flag, {@code kt} and {@code cats} every such channel of this start.
+   */
+  public static Set<String> off(LianaConfig config) {
+    LianaConfig.TraceChannelFlags flags = config.trace().channels();
+    Set<String> off = new TreeSet<>();
+    if (!flags.konnektor()) {
+      off.add(KONNEKTOR);
+    }
+    if (!flags.management()) {
+      off.add(MANAGEMENT);
+    }
+    if (!flags.kmsPort()) {
+      off.add(KMS_PORT);
+    }
+    if (!flags.robot()) {
+      off.add(ROBOT);
+    }
+    if (!flags.cetp()) {
+      off.add(CETP);
+    }
+    if (!flags.ufs()) {
+      off.add(UFS);
+    }
+    if (!flags.tsl()) {
+      off.add(TSL);
+    }
+    for (String id : ids(config)) {
+      if ((!flags.kt() && id.startsWith(TERMINAL)) || (!flags.cats() && id.startsWith(CATS))) {
+        off.add(id);
+      }
+    }
+    return off;
   }
 
   /** The traffic of {@code channel}. */
@@ -92,8 +165,9 @@ public final class TraceChannels {
     return new TreeSet<>(off);
   }
 
-  /** All channels on, as at startup. */
+  /** Back to the start: the channels off by {@code liana.trace.channels}, all others on. */
   public void reset() {
     off.clear();
+    off.addAll(configured);
   }
 }

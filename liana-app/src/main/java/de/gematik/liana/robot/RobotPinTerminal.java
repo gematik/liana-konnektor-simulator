@@ -71,11 +71,6 @@ final class RobotPinTerminal implements CardTerminal {
       }
     }
     robot.script(slot, first);
-    if (command.mode() != PinCommand.Mode.ONE) {
-      // SicctTerminal repeats MODIFY VERIFICATION DATA after 6700 in the form kartos understands
-      // (KARTOS_MODIFY_VERIFICATION_DATA); kartos consumes the input on the first attempt as well
-      robot.script(slot, first);
-    }
     try {
       return terminal.pinCommand(slot, command);
     } finally {

@@ -56,8 +56,8 @@ import org.w3c.dom.Element;
  * interface drives the PIN entry at the keypad (PIN script {@code POST /api/v1/tui/script} in input
  * mode {@code script}, LIANA-73, LIANA-118); the kartos wire trace shows the command on the line.
  * LIANA-63: GetPinStatus reads the retry counter of the card (GET PIN STATUS). LIANA-127:
- * UnblockPin and ChangePin via SICCT MODIFY VERIFICATION DATA with the kartos deviation
- * (LIANA-126). The tests run in order; at the end PIN.CH is blocked and PIN.SMC is 654321.
+ * UnblockPin and ChangePin via SICCT MODIFY VERIFICATION DATA per spec, kartos since 0.9.1 takes it
+ * as it is (LIANA-219). The tests run in order; at the end PIN.CH is blocked and PIN.SMC is 654321.
  */
 @QuarkusTest
 @QuarkusTestResource(value = SicctPinKartosIT.Kartos.class, restrictToAnnotatedClass = true)
@@ -78,7 +78,15 @@ class SicctPinKartosIT {
               "02:00:00:4C:49:45",
               "kartos-kt-pin",
               0,
-              Map.of("TERMINAL_TRACE", "true", "TERMINAL_INPUT_MODE", "script"),
+              // a new PIN other than the current PIN 123456, so that the tests see the change; the
+              // script outcome digits replaces only the first secret (old PIN or PUK)
+              Map.of(
+                  "TERMINAL_TRACE",
+                  "true",
+                  "TERMINAL_INPUT_MODE",
+                  "script",
+                  "TERMINAL_AUTO_PIN_MODIFY",
+                  "654321"),
               SECRET,
               List.of("egk-valid", "smcb-valid", "gsmckt-valid", "hba-valid"));
       int announcements;
@@ -396,17 +404,22 @@ class SicctPinKartosIT {
   @Test
   @Order(7)
   @DisplayName(
-      "LIANA-127 TUC_KON_021 7b gegen kartos terminal 0.8.0, strict=false: UnblockPin PIN.SMC (gesperrt) mit "
-          + "SetNewPin – LIANA sendet zuerst 80 19 nach SICCT §5.20 (CMD DO 02 06 0E, RESET RETRY COUNTER), kartos "
-          + "antwortet 6700; Deviation KARTOS_MODIFY_VERIFICATION_DATA im Systemprotokoll als Warning, dann 80 1A mit "
-          + "PinFormat-DO 5F2F → OK, die neue PIN gilt")
-  void unblockKartos() throws Exception {
+      "LIANA-127/219 TUC_KON_021 7b, strict=true: UnblockPin PIN.SMC (gesperrt) mit SetNewPin – ein 80 19 nach "
+          + "SICCT §5.20 (CMD DO 02 06 0E, RESET RETRY COUNTER), kartos setzt PUK und neue PIN ein → OK, die neue "
+          + "PIN gilt; kein 80 1A, kein Eintrag LIANA/DEVIATION")
+  void unblock() throws Exception {
     String smcb = smcb();
     assertEquals("BLOCKED 0", pinStatus(smcb, "PIN.SMC"));
-    digits("12345678", 2);
-    Element response =
-        ok(post("UnblockPin", smcb, "PIN.SMC", "<ns2:SetNewPin>true</ns2:SetNewPin>"));
-    assertEquals("OK", xpath(response, "//*[local-name()='PinResult']"), Kartos.kt.log());
+    int before = deviationLog().size();
+    deviations.setStrict(true);
+    try {
+      digits("12345678", 1);
+      Element response =
+          ok(post("UnblockPin", smcb, "PIN.SMC", "<ns2:SetNewPin>true</ns2:SetNewPin>"));
+      assertEquals("OK", xpath(response, "//*[local-name()='PinResult']"), Kartos.kt.log());
+    } finally {
+      deviations.reset();
+    }
     assertEquals("VERIFIABLE 3", pinStatus(smcb, "PIN.SMC"));
     digits("654321", 1);
     assertEquals(
@@ -415,64 +428,103 @@ class SicctPinKartosIT {
     assertTrue(
         terminalCommands("801902d0").getLast().contains("5218" + "02060e" + "002c000110"),
         "nach Spec:\n" + String.join("\n", Kartos.kt.wire()));
-    assertTrue(
-        terminalCommands("801a02d0")
-            .getLast()
-            .contains("5f2f0602080102040c" + "5215" + "002c000110"),
-        "kartos-Format:\n" + String.join("\n", Kartos.kt.wire()));
-    SystemLog.Entry entry = deviationLog().getLast();
-    assertEquals(SystemLog.Type.OP, entry.type());
-    assertEquals(SystemLog.Severity.WARN, entry.severity());
-    assertEquals("KARTOS_MODIFY_VERIFICATION_DATA", entry.parameters().get("Deviation"));
-    assertEquals("KT-01", entry.parameters().get("Peer"));
-    assertEquals("6700", entry.parameters().get("StatusWord"));
+    assertTrue(terminalCommands("801a02d0").isEmpty(), "kein Entsperren im kartos-Format");
+    assertEquals(before, deviationLog().size());
   }
 
   @Test
   @Order(8)
   @DisplayName(
-      "LIANA-127 TUC_KON_019 7b gegen kartos terminal 0.8.0, strict=false: ChangePin PIN.SMC – 80 19 nach Spec, "
-          + "6700, Warning im Systemprotokoll, 80 19 mit 5F2F → OK")
-  void changeKartos() throws Exception {
+      "LIANA-127/219 TUC_KON_019 7b, strict=true: ChangePin PIN.SMC – ein 80 19 nach Spec → OK, kein Eintrag "
+          + "LIANA/DEVIATION")
+  void change() throws Exception {
     String smcb = smcb();
     int before = deviationLog().size();
-    digits("654321", 2);
-    assertEquals(
-        "OK", xpath(ok(post("ChangePin", smcb, "PIN.SMC", "")), "//*[local-name()='PinResult']"));
+    int commands = terminalCommands("801902d0").size();
+    deviations.setStrict(true);
+    try {
+      digits("654321", 1);
+      assertEquals(
+          "OK", xpath(ok(post("ChangePin", smcb, "PIN.SMC", "")), "//*[local-name()='PinResult']"));
+    } finally {
+      deviations.reset();
+    }
     List<String> modify = terminalCommands("801902d0");
-    assertTrue(modify.get(modify.size() - 2).contains("02060e" + "0024000110"), modify.toString());
-    assertTrue(
-        modify.getLast().contains("5f2f06" + "02080102040c" + "5215" + "0024000110"),
-        modify.toString());
-    assertEquals(before + 1, deviationLog().size());
-    assertEquals(SystemLog.Severity.WARN, deviationLog().getLast().severity());
+    assertEquals(commands + 1, modify.size());
+    assertTrue(modify.getLast().contains("02060e" + "0024000110"), modify.toString());
+    assertEquals(before, deviationLog().size());
+  }
+
+  @Inject de.gematik.liana.kern.management.ComfortSettings comfort;
+
+  private static final String SIGNATURE = "http://ws.gematik.de/conn/SignatureService/v7.5";
+
+  private static void comfort(String operation, String inner) {
+    String body =
+        """
+                <SOAP-ENV:Envelope xmlns:SOAP-ENV="http://schemas.xmlsoap.org/soap/envelope/"><SOAP-ENV:Header/>\
+                <SOAP-ENV:Body><ns4:%1$s xmlns:ns2="http://ws.gematik.de/conn/ConnectorCommon/v5.0" \
+                xmlns:ns4="%2$s">%3$s</ns4:%1$s></SOAP-ENV:Body></SOAP-ENV:Envelope>"""
+            .formatted(operation, SIGNATURE, inner);
+    given()
+        .contentType("text/xml; charset=utf-8")
+        .header("SOAPAction", "\"" + SIGNATURE + "#" + operation + "\"")
+        .body(body)
+        .post("/ws/SignatureService")
+        .then()
+        .statusCode(200);
+  }
+
+  /** Lines of the kartos wire trace since {@code from} that carry {@code hex}. */
+  private static List<String> wire(int from, String hex) {
+    List<String> wire = Kartos.kt.wire();
+    return wire.subList(from, wire.size()).stream().filter(l -> l.contains(hex)).toList();
   }
 
   @Test
   @Order(9)
   @DisplayName(
-      "LIANA-127 gegen kartos terminal 0.8.0, strict=true: ChangePin PIN.SMC scheitert nach dem Kommando nach "
-          + "Spec mit 4044 (Zugriff auf das Kartenterminal, TUC_KON_019); Systemprotokoll mit Error-Eintrag, kein "
-          + "zweites Kommando")
-  void changeKartosStrict() throws Exception {
-    String smcb = smcb();
-    int commands = terminalCommands("801902d0").size();
-    deviations.setStrict(true);
+      "A_18597 LIANA-219 über SICCT (SE #1, ohne Remote-PIN): ActivateComfortSignature öffnet einen Kanal des HBA, "
+          + "PERFORM VERIFICATION mit VERIFY PIN.QES in CLA 01, SignDocument signiert dort (PSO CDS 01 2A 9E 9A) ohne "
+          + "PIN; DeactivateComfortSignature schließt den Kanal")
+  void komfortUeberSicct() throws Exception {
+    String hba = hba();
+    String context =
+        DocumentOperationsTest.context("M1", "CS1", "WP1", java.util.UUID.randomUUID().toString());
+    comfort.enabled(true);
     try {
-      digits("654321", 1);
-      assertEquals("4044", faultCode(post("ChangePin", smcb, "PIN.SMC", "")));
+      int start = Kartos.kt.wire().size();
+      keypad(4, "correct", 1);
+      comfort("ActivateComfortSignature", "<ns2:CardHandle>" + hba + "</ns2:CardHandle>" + context);
+      assertTrue(!wire(start, "0070000001").isEmpty(), "MANAGE CHANNEL:\n" + Kartos.kt.log());
+      assertTrue(
+          wire(start, "801804d0").getLast().contains("0120008108ffffffffffffffff"),
+          "VERIFY PIN.QES im Kanal 1: " + wire(start, "801804d0"));
+
+      int signing = Kartos.kt.wire().size();
+      String body =
+          SignDocumentKartosIT.signDocument(
+                  hba,
+                  "SKT-001",
+                  SignDocumentKartosIT.cades(true),
+                  SignDocumentKartosIT.base64Data(
+                      "text/plain; charset=utf-8", SignDocumentKartosIT.TEXT),
+                  false)
+              .replace(SignDocumentKartosIT.CONTEXT, context);
+      Element response = SignDocumentKartosIT.post(body, 200);
+      assertEquals(
+          "OK",
+          xpath(response, "//*[local-name()='Status']/*[local-name()='Result']"),
+          serialize(response));
+      assertTrue(!wire(signing, "012a9e9a").isEmpty(), "PSO CDS im Kanal 1");
+      assertTrue(wire(signing, "801804d0").isEmpty(), "keine PIN-Eingabe");
+
+      int deactivation = Kartos.kt.wire().size();
+      comfort("DeactivateComfortSignature", "<ns2:CardHandle>" + hba + "</ns2:CardHandle>");
+      assertTrue(!wire(deactivation, "01708000").isEmpty(), "MANAGE CHANNEL close");
     } finally {
-      deviations.reset();
+      comfort.enabled(false);
     }
-    assertEquals(commands + 1, terminalCommands("801902d0").size());
-    SystemLog.Entry entry = deviationLog().getLast();
-    assertEquals(SystemLog.Severity.ERR, entry.severity());
-    assertEquals("abgewiesen (strict)", entry.parameters().get("Action"));
-    digits("654321", 1);
-    assertEquals(
-        "OK",
-        xpath(ok(verifyPin(smcb)), "//*[local-name()='PinResult']"),
-        "die Karte hat kein Kommando gesehen, PIN 654321 gilt");
   }
 
   @Test

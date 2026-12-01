@@ -174,6 +174,7 @@ function CardDetails({ kt, slot, expanded, columns }) {
           <div><dt class="hint">ICCSN</dt><dd class="mono">${c.iccsn ?? '–'}</dd></div>
           <div><dt class="hint">Inhaber</dt><dd>${c.cardHolderName ?? '–'}</dd></div>
           ${c.cardType === 'EGK' ? html`<div><dt class="hint">KVNR</dt><dd class="mono">${c.kvnr ?? '–'}</dd></div>` : null}
+          ${c.cardType === 'EGK' ? html`<div><dt class="hint">IK</dt><dd class="mono">${c.ik ?? '–'}</dd></div>` : null}
           <div><dt class="hint">Zertifikat gültig bis</dt><dd class="mono">${c.certExpirationDate ?? '–'}</dd></div>
           <div><dt class="hint">Gesteckt</dt><dd class="mono">${clock(c.insertTime)}</dd></div>
           <div><dt class="hint">Kartenversion</dt><dd class="mono small">${version || '–'}</dd></div>

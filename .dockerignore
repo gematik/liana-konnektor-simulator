@@ -13,6 +13,7 @@
 !support/schemas
 !konnektor-client/src/main/xjb
 !liana-app/target/*-runner
+!liana-app/target/native-sources
 !support/images
 !support/pki/tsl
 !tools/pki/tsl-fetch.sh

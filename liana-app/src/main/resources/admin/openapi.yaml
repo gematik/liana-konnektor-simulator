@@ -754,6 +754,7 @@ components:
         iccsn: { type: string }
         cardHolderName: { type: string }
         kvnr: { type: string }
+        ik: { type: string, description: Institutionskennzeichen des Kostenträgers aus C.CH.AUT (nur eGK) }
         cardVersion:
           type: object
           additionalProperties: { type: string }

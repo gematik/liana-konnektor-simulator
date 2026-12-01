@@ -25,6 +25,10 @@ import java.time.LocalDate;
  * What TUC_KON_001 step 2c reads from the card on insertion: CARD.TYPE, CARD.ICCSN,
  * CARD.CARDVERSION, CARD.CARDHOLDERNAME, CARD.KVNR (eGK only), CARD.CERTEXPIRATIONDATE. Unreadable
  * values are {@code null}.
+ *
+ * <p>{@code ik}: Institutionskennzeichen of the insurer from the OU of C.CH.AUT (gemSpec_PKI
+ * Tab_PKI_232, eGK only), not an attribute of CM_CARD_LIST; for the Admin API and the Control
+ * Center (LIANA-222).
  */
 public record CardData(
     CardType type,
@@ -32,7 +36,18 @@ public record CardData(
     CardVersion version,
     String cardHolderName,
     String kvnr,
-    LocalDate certExpirationDate) {
+    LocalDate certExpirationDate,
+    String ik) {
+
+  public CardData(
+      CardType type,
+      String iccsn,
+      CardVersion version,
+      String cardHolderName,
+      String kvnr,
+      LocalDate certExpirationDate) {
+    this(type, iccsn, version, cardHolderName, kvnr, certExpirationDate, null);
+  }
 
   /** Unrecognized or unreadable card (TUC_KON_001: step 3 with CardType=UNKNOWN). */
   public static final CardData UNKNOWN =

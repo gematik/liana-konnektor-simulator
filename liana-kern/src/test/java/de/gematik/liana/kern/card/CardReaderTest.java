@@ -51,6 +51,7 @@ class CardReaderTest {
     assertNull(data.version().keyInfo());
     assertEquals("Dörthe Abigail Freifrau Dåmmer-ØrstedTEST-ONLY", data.cardHolderName());
     assertEquals("X110630769", data.kvnr());
+    assertEquals("109500969", data.ik(), "LIANA-222 Tab_PKI_232: OU Institutionskennzeichen");
     assertEquals(LocalDate.of(2030, 4, 6), data.certExpirationDate());
     assertEquals(0, terminal.expected.size(), "alle aufgezeichneten Kommandos gesendet");
   }
@@ -91,6 +92,7 @@ class CardReaderTest {
     assertEquals("4.8.0", data.version().objectSystem().toString());
     assertEquals("Praxis Münchhausen-HohenfelsTEST-ONLY", data.cardHolderName());
     assertNull(data.kvnr());
+    assertNull(data.ik());
     assertEquals(LocalDate.of(2030, 4, 6), data.certExpirationDate());
     assertEquals(0, terminal.expected.size(), "alle aufgezeichneten Kommandos gesendet");
   }
@@ -109,6 +111,7 @@ class CardReaderTest {
     assertEquals("4.8.0", data.version().objectSystem().toString());
     assertEquals("Maximilian PopówitschTEST-ONLY", data.cardHolderName());
     assertNull(data.kvnr());
+    assertNull(data.ik());
     assertEquals(LocalDate.of(2031, 6, 3), data.certExpirationDate());
     assertEquals(0, terminal.expected.size(), "alle aufgezeichneten Kommandos gesendet");
   }
@@ -127,6 +130,7 @@ class CardReaderTest {
     assertEquals("4.4.1", data.version().objectSystem().toString());
     assertEquals("80276883110000152716", data.cardHolderName());
     assertNull(data.kvnr());
+    assertNull(data.ik());
     assertEquals(LocalDate.of(2028, 9, 19), data.certExpirationDate());
     assertEquals(0, terminal.expected.size(), "alle aufgezeichneten Kommandos gesendet");
   }

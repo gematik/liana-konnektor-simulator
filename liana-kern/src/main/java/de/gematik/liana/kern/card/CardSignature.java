@@ -21,6 +21,7 @@ package de.gematik.liana.kern.card;
 
 import de.gematik.liana.kern.error.ConnectorError;
 import de.gematik.liana.kern.terminal.CardTerminal;
+import de.gematik.liana.kern.terminal.LogicalChannelTerminal;
 import de.gematik.liana.kern.terminal.SecureChannel;
 import de.gematik.liana.kern.terminal.TerminalRegistry;
 import java.io.ByteArrayOutputStream;
@@ -162,6 +163,7 @@ public final class CardSignature {
   public void leave(CardObject card) {
     terminals
         .terminal(card.ctId())
+        .map(terminal -> LogicalChannelTerminal.on(terminal, card.logicalChannel()))
         .ifPresent(
             terminal -> {
               try {
@@ -175,14 +177,19 @@ public final class CardSignature {
   private static byte[] transmit(
       CardTerminal terminal, CardObject card, SecureChannel channel, byte[] command)
       throws IOException {
+    // under secure messaging the MAC covers the CLA: the logical channel goes in before wrapping
     return channel == null
         ? terminal.transmit(card.slotNo(), command)
-        : channel.transmit(terminal, card.slotNo(), command);
+        : channel.transmit(
+            terminal,
+            card.slotNo(),
+            LogicalChannelTerminal.withChannel(command, card.logicalChannel()));
   }
 
   private CardTerminal terminal(CardObject card) {
     return terminals
         .terminal(card.ctId())
+        .map(terminal -> LogicalChannelTerminal.on(terminal, card.logicalChannel()))
         .orElseThrow(() -> ConnectorError.CT_ACCESS.exception(card.ctId()));
   }
 

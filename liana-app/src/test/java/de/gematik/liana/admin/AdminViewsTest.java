@@ -91,7 +91,8 @@ class AdminViewsTest {
   @Test
   @DisplayName(
       "TUC_KON_001 / TAB_KON_531: GET /admin/cards ist CM_CARD_LIST mit Handle, ICCSN, Inhaber, KVNR, "
-          + "Version, Steckzeit und Zertifikatsablauf; derselbe Eintrag steht am Slot")
+          + "Version, Steckzeit und Zertifikatsablauf, dazu die IK der eGK aus C.CH.AUT (Tab_PKI_232, "
+          + "LIANA-222); derselbe Eintrag steht am Slot")
   void karten() {
     JsonPath list = admin().get("/admin/cards").then().statusCode(200).extract().jsonPath();
     Map<String, Object> egk = list.getMap("find { it.ctId == 'KT-01' && it.slotNo == 1 }");
@@ -99,6 +100,9 @@ class AdminViewsTest {
     assertEquals("EGK", egk.get("cardType"));
     assertTrue(String.valueOf(egk.get("iccsn")).matches("[0-9]{20}"), String.valueOf(egk));
     assertTrue(String.valueOf(egk.get("kvnr")).matches("[A-Z][0-9]{9}"), String.valueOf(egk));
+    assertTrue(String.valueOf(egk.get("ik")).matches("[0-9]{9}"), "LIANA-222 IK: " + egk);
+    Map<String, Object> smcb = list.getMap("find { it.cardType == 'SMC-B' }");
+    assertTrue(smcb != null && !smcb.containsKey("ik"), "IK nur für die eGK: " + smcb);
     assertTrue(egk.get("cardHolderName") != null, String.valueOf(egk));
     assertTrue(
         String.valueOf(egk.get("certExpirationDate")).matches("\\d{4}-\\d{2}-\\d{2}"),
@@ -332,14 +336,13 @@ class AdminViewsTest {
         .then()
         .statusCode(200)
         .body("strict", equalTo(false))
-        .body("deviations.id", hasItem("KARTOS_MODIFY_VERIFICATION_DATA"))
+        .body("deviations.id", hasItem("DETACHED_CONTENT_LF"))
         .body("deviations.id", hasItem("HARDCODED_VERSIONED_ENDPOINT"))
         .body(
-            "deviations.find { it.id == 'KARTOS_MODIFY_VERIFICATION_DATA' }.peer",
-            equalTo("kartos terminal 0.8.0"))
+            "deviations.find { it.id == 'DETACHED_CONTENT_LF' }.peer",
+            equalTo("Konnektor-QES 0f274c4c (Testdaten)"))
         .body(
-            "deviations.find { it.id == 'KARTOS_MODIFY_VERIFICATION_DATA' }.spec",
-            containsString("SICCT"));
+            "deviations.find { it.id == 'DETACHED_CONTENT_LF' }.spec", containsString("RFC 5652"));
     admin()
         .contentType("application/json")
         .body("{\"strict\":true}")

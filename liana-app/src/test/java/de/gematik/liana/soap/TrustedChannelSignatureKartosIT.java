@@ -214,43 +214,162 @@ class TrustedChannelSignatureKartosIT {
     assertEquals(1, count(commands, "002A9E9A"));
   }
 
-  @Test
-  @DisplayName(
-      "A_19104-05 TUC_KON_171: PIN.QES im SE #2 über die gSMC-KT; A_19102-05 TUC_KON_158 Schritt 1 / A_19258: "
-          + "je SignDocument ein Trusted Channel gSMC-K↔HBA, PSO CDS unter Secure Messaging, keine weitere PIN")
-  void komfortImSe2() throws Exception {
-    comfort.enabled(true);
-    String context =
-        DocumentOperationsTest.context("M1", "CS1", "WP1", UUID.randomUUID().toString());
-    String activate =
+  /** MANAGE CHANNEL open, the HBA chooses the channel (gemSpec_COS CosT_42a). */
+  private static final String OPEN_CHANNEL = "0070000001";
+
+  /** MANAGE CHANNEL close channel 1 (CLA 01). */
+  private static final String CLOSE_CHANNEL_1 = "01708000";
+
+  private static final String SIGNATURE = "http://ws.gematik.de/conn/SignatureService/v7.5";
+
+  private static void comfort(String operation, String inner) {
+    String body =
         """
                 <SOAP-ENV:Envelope xmlns:SOAP-ENV="http://schemas.xmlsoap.org/soap/envelope/"><SOAP-ENV:Header/>\
-                <SOAP-ENV:Body><ns4:ActivateComfortSignature xmlns:ns2="http://ws.gematik.de/conn/ConnectorCommon/v5.0" \
-                xmlns:ns4="http://ws.gematik.de/conn/SignatureService/v7.5"><ns2:CardHandle>%s</ns2:CardHandle>%s\
-                </ns4:ActivateComfortSignature></SOAP-ENV:Body></SOAP-ENV:Envelope>"""
-            .formatted(hba(), context);
+                <SOAP-ENV:Body><ns4:%1$s xmlns:ns2="http://ws.gematik.de/conn/ConnectorCommon/v5.0" \
+                xmlns:ns4="%2$s">%3$s</ns4:%1$s></SOAP-ENV:Body></SOAP-ENV:Envelope>"""
+            .formatted(operation, SIGNATURE, inner);
     given()
         .contentType("text/xml; charset=utf-8")
-        .header(
-            "SOAPAction",
-            "\"http://ws.gematik.de/conn/SignatureService/v7.5#ActivateComfortSignature\"")
-        .body(activate)
+        .header("SOAPAction", "\"" + SIGNATURE + "#" + operation + "\"")
+        .body(body)
         .post("/ws/SignatureService")
         .then()
         .statusCode(200);
+  }
+
+  private String activate(String context) {
+    comfort.enabled(true);
+    comfort("ActivateComfortSignature", "<ns2:CardHandle>" + hba() + "</ns2:CardHandle>" + context);
+    return context;
+  }
+
+  private static String comfortContext() {
+    return DocumentOperationsTest.context("M1", "CS1", "WP1", UUID.randomUUID().toString());
+  }
+
+  /** ReadCardCertificate C.AUT of the HBA: SELECT DF.ESIGN on the basic channel. */
+  private void readAut() {
+    String ns = "http://ws.gematik.de/conn/CertificateService/v6.0";
+    String body =
+        """
+                <SOAP-ENV:Envelope xmlns:SOAP-ENV="http://schemas.xmlsoap.org/soap/envelope/"><SOAP-ENV:Body>\
+                <ns4:ReadCardCertificate xmlns:ns2="http://ws.gematik.de/conn/ConnectorCommon/v5.0" xmlns:ns4="%s" \
+                xmlns:ns5="http://ws.gematik.de/conn/ConnectorContext/v2.0"><ns2:CardHandle>%s</ns2:CardHandle>\
+                <ns5:Context><ns2:MandantId>M1</ns2:MandantId><ns2:ClientSystemId>CS1</ns2:ClientSystemId>\
+                <ns2:WorkplaceId>WP1</ns2:WorkplaceId></ns5:Context><ns4:CertRefList><ns4:CertRef>C.AUT\
+                </ns4:CertRef></ns4:CertRefList></ns4:ReadCardCertificate></SOAP-ENV:Body></SOAP-ENV:Envelope>"""
+            .formatted(ns, hba());
+    given()
+        .contentType("text/xml; charset=utf-8")
+        .header("SOAPAction", "\"" + ns + "#ReadCardCertificate\"")
+        .body(body)
+        .post("/ws/CertificateService")
+        .then()
+        .statusCode(200);
+  }
+
+  @Test
+  @DisplayName(
+      "A_18597 A_19104-05 TUC_KON_171: eigener logischer Kanal des HBA (MANAGE CHANNEL), darauf PIN.QES im SE #2 "
+          + "über die gSMC-KT; A_19102-05 TUC_KON_158 Schritt 1 / A_19258: je SignDocument ein Trusted Channel "
+          + "gSMC-K↔HBA auf dem Kanal, PSO CDS unter Secure Messaging (CLA 0D), keine weitere PIN")
+  void komfortImSe2() throws Exception {
+    String context = activate(comfortContext());
     List<String> activation = commands(kartos.take(HBA));
-    assertEquals(1, count(activation, RESTORE_SE2), activation::toString);
-    assertEquals(1, count(activation, "0C2000"), "PIN.QES im Kanal gSMC-KT↔HBA: " + activation);
+    assertEquals(1, count(activation, OPEN_CHANNEL), activation::toString);
+    assertEquals(1, count(activation, "0122F302"), "MSE RESTORE SE #2 im Kanal: " + activation);
+    assertEquals(0, count(activation, RESTORE_SE2), "nicht im Basiskanal: " + activation);
+    assertEquals(1, count(activation, "0D2000"), "PIN.QES im Kanal gSMC-KT↔HBA: " + activation);
+    assertEquals(0, count(activation, "0C2000"), activation::toString);
 
     for (int i = 0; i < 2; i++) {
       String body = batch(1).replace(SignDocumentKartosIT.CONTEXT, context);
       assertSigned(post(body, 200), 1);
       List<String> commands = commands(kartos.take(HBA));
-      assertEquals(1, count(commands, SET_AT), "C2C gSMC-K↔HBA je Auftrag: " + commands);
-      assertEquals(1, count(commands, "0C2A9E9A"), commands::toString);
+      assertEquals(1, count(commands, "01" + SET_AT.substring(2)), "C2C je Auftrag: " + commands);
+      assertEquals(1, count(commands, "0D2A9E9A"), commands::toString);
+      assertEquals(0, count(commands, "0C2A9E9A"), "kein PSO CDS im Basiskanal: " + commands);
       assertEquals(
-          0, count(commands, "0C2000") + count(commands, "002000"), "keine PIN: " + commands);
-      assertEquals(0, count(commands, RESTORE_SE2), "SE #2 bleibt: " + commands);
+          0, count(commands, "0D2000") + count(commands, "0C2000"), "keine PIN: " + commands);
+      assertEquals(0, count(commands, "0122F302"), "SE #2 bleibt: " + commands);
     }
+  }
+
+  @Test
+  @DisplayName(
+      "A_18597 LIANA-219: ReadCardCertificate wählt im Basiskanal DF.ESIGN, die Komfortsignatur im eigenen Kanal "
+          + "signiert danach ohne 4271 und ohne PIN weiter")
+  void andereDfImBasiskanal() throws Exception {
+    String context = activate(comfortContext());
+    String body = batch(1).replace(SignDocumentKartosIT.CONTEXT, context);
+    assertSigned(post(body, 200), 1);
+    kartos.take(HBA);
+
+    readAut();
+    List<String> read = commands(kartos.take(HBA));
+    assertTrue(
+        read.stream().anyMatch(c -> c.startsWith("00A4040C")), "SELECT im Basiskanal: " + read);
+
+    assertSigned(post(batch(1).replace(SignDocumentKartosIT.CONTEXT, context), 200), 1);
+    List<String> commands = commands(kartos.take(HBA));
+    assertEquals(1, count(commands, "0D2A9E9A"), commands::toString);
+    assertEquals(
+        0, count(commands, "0D2000") + count(commands, "0C2000"), "keine PIN: " + commands);
+  }
+
+  @Test
+  @DisplayName(
+      "A_19105 TUC_KON_172 Schritt 5a: DeactivateComfortSignature schließt den Kanal des HBA (MANAGE CHANNEL "
+          + "close), danach verlangt SignDocument wieder die PIN.QES; ein neues Activate öffnet einen neuen Kanal")
+  void ausschaltenSchliesstKanal() throws Exception {
+    String context = activate(comfortContext());
+    kartos.take(HBA);
+    comfort("DeactivateComfortSignature", "<ns2:CardHandle>" + hba() + "</ns2:CardHandle>");
+    List<String> deactivation = commands(kartos.take(HBA));
+    assertEquals(List.of(CLOSE_CHANNEL_1), deactivation);
+
+    String body = batch(1).replace(SignDocumentKartosIT.CONTEXT, context);
+    assertSigned(post(body, 200), 1);
+    List<String> commands = commands(kartos.take(HBA));
+    assertEquals(
+        1,
+        count(commands, "002000") + count(commands, "0C2000"),
+        "PIN.QES im Basiskanal: " + commands);
+    assertEquals(0, count(commands, OPEN_CHANNEL), commands::toString);
+
+    activate(comfortContext());
+    assertEquals(1, count(commands(kartos.take(HBA)), OPEN_CHANNEL));
+  }
+
+  @Inject de.gematik.liana.ShiftableClock clock;
+
+  @Test
+  @DisplayName(
+      "A_19100-01 / A_18686-01 LIANA-219: nach SAK_COMFORT_SIGNATURE_MAX und nach Ablauf des Timers endet "
+          + "SignDocument mit 4271, TUC_KON_172 schließt den Kanal des HBA")
+  void maxUndTimerSchliessenKanal() throws Exception {
+    comfort.max(1);
+    String context = activate(comfortContext());
+    assertSigned(post(batch(1).replace(SignDocumentKartosIT.CONTEXT, context), 200), 1);
+    kartos.take(HBA);
+    SignDocumentKartosIT.assertFault(
+        post(batch(1).replace(SignDocumentKartosIT.CONTEXT, context), 500),
+        "4271",
+        "Technical",
+        "Komfortsignaturmodus abgebrochen");
+    assertEquals(1, count(commands(kartos.take(HBA)), CLOSE_CHANNEL_1), "MAX");
+
+    comfort.max(100);
+    comfort.timer(java.time.Duration.ofHours(1));
+    context = activate(comfortContext());
+    kartos.take(HBA);
+    clock.advance(java.time.Duration.ofMinutes(61));
+    SignDocumentKartosIT.assertFault(
+        post(batch(1).replace(SignDocumentKartosIT.CONTEXT, context), 500),
+        "4271",
+        "Technical",
+        "Komfortsignaturmodus abgebrochen");
+    assertEquals(1, count(commands(kartos.take(HBA)), CLOSE_CHANNEL_1), "Timer");
   }
 }

@@ -21,7 +21,6 @@ package de.gematik.liana.adapter.sicct;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
-import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import de.gematik.liana.kern.event.SystemLog;
@@ -191,7 +190,6 @@ class SicctWorkingConnectionTest {
   private DiscoveryChannel channel;
   private SicctTerminals terminals;
   private final SystemLog log = new SystemLog(Clock.systemUTC(), 100);
-  private final PeerDeviations deviations = new PeerDeviations(false, log);
   private final List<String> slotEvents = new CopyOnWriteArrayList<>();
 
   @BeforeEach
@@ -210,8 +208,7 @@ class SicctWorkingConnectionTest {
                 INTERVAL,
                 3),
             log,
-            (certificate, message, signature) -> false,
-            deviations);
+            (certificate, message, signature) -> false);
     terminals
         .terminals()
         .getFirst()
@@ -312,8 +309,7 @@ class SicctWorkingConnectionTest {
                 3,
                 Duration.ofMillis(300)),
             log,
-            (certificate, message, signature) -> false,
-            deviations);
+            (certificate, message, signature) -> false);
     terminals
         .terminals()
         .getFirst()
@@ -420,35 +416,13 @@ class SicctWorkingConnectionTest {
 
   @Test
   @DisplayName(
-      "LIANA-126/127 ohne strict: 6700 auf das Kommando nach Spec ist KARTOS_MODIFY_VERIFICATION_DATA – "
-          + "TUC_KON_271 Op/Warning LIANA/DEVIATION, dann dasselbe Kommando im kartos-Format (5F2F), dessen "
-          + "Statuswort gilt")
-  void kartosToleriert() throws Exception {
+      "LIANA-219 kein Ausweichen mehr: 6700 auf das Kommando nach Spec ist das Statuswort des KT, ein Kommando, "
+          + "kein Eintrag LIANA/DEVIATION")
+  void sechsSiebzigOhneAusweichen() throws Exception {
     await(() -> slotEvents.size() == 3);
     kt.modifyAnswer = "6700";
-    assertEquals("9000", HEX.formatHex(terminals.terminals().getFirst().pinCommand(1, CHANGE)));
-    List<String> sent = modifyCommands();
-    assertEquals(2, sent.size());
-    assertTrue(sent.get(0).contains("02060e0024000110"), sent.get(0));
-    assertTrue(sent.get(1).contains("5f2f0602080102040c"), sent.get(1));
-    SystemLog.Entry entry = deviationLog().getFirst();
-    assertEquals(SystemLog.Severity.WARN, entry.severity());
-    assertEquals("KARTOS_MODIFY_VERIFICATION_DATA", entry.parameters().get("Deviation"));
-    assertEquals("KT-W1", entry.parameters().get("Peer"));
-    assertEquals("6700", entry.parameters().get("StatusWord"));
-  }
-
-  @Test
-  @DisplayName(
-      "LIANA-126/127 mit strict: kein Ausweichen, IOException (TUC_KON_019/021 → 4044), Eintrag als Error")
-  void kartosStrict() throws Exception {
-    await(() -> slotEvents.size() == 3);
-    kt.modifyAnswer = "6700";
-    deviations.setStrict(true);
-    assertThrows(IOException.class, () -> terminals.terminals().getFirst().pinCommand(1, CHANGE));
+    assertEquals("6700", HEX.formatHex(terminals.terminals().getFirst().pinCommand(1, CHANGE)));
     assertEquals(1, modifyCommands().size());
-    SystemLog.Entry entry = deviationLog().getFirst();
-    assertEquals(SystemLog.Severity.ERR, entry.severity());
-    assertEquals("abgewiesen (strict)", entry.parameters().get("Action"));
+    assertTrue(deviationLog().isEmpty());
   }
 }
